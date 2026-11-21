@@ -45,3 +45,11 @@ form.panel h2 { margin: 0; }
 .knob-value { font-weight: 700; font-variant-numeric: tabular-nums; }
 .knob-name { font-size: .8rem; color: var(--muted); text-transform: capitalize; }
 button.icon { padding: .3rem .6rem; }
+.candidate { justify-content: flex-start; flex-wrap: nowrap; cursor: pointer; }
+.candidate input[type=checkbox] { width: 1.2rem; height: 1.2rem; flex: none; accent-color: var(--accent); }
+.candidate.imported { opacity: .6; cursor: default; }
+.candidate-info { display: grid; gap: .2rem; }
+.tags { display: flex; gap: .3rem; flex-wrap: wrap; }
+.tag { font-size: .75rem; padding: .1rem .45rem; border-radius: 999px; border: 1px solid #33456e; color: var(--muted); }
+.tag.done { border-color: var(--accent); color: var(--accent); }
+button:disabled { opacity: .5; cursor: default; }

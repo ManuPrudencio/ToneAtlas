@@ -35,15 +35,6 @@ function notify(text, isError = false) {
 const songInfo = (song) => [song.artist, song.album, song.year].filter(Boolean).join(' · ');
 const settingsSummary = (settings) => Object.entries(settings).map(([k, v]) => `${k} ${v}`).join(' · ');
 const gearName = (item) => `${item.brand} ${item.model}`;
-const quote = (text) => `"${text.trim().replace(/"/g, '\\"')}"`;
-
-function musicBrainzQuery(title, artist) {
-  return [
-    title.trim() && `recording:${quote(title)}`,
-    artist.trim() && `artist:${quote(artist)}`,
-  ].filter(Boolean).join(' AND ');
-}
-
 /* ---------- Rotary knob ---------- */
 
 const KNOB_MIN = 0;
@@ -149,6 +140,98 @@ function presetCard(rawPreset, { onEdit, onDelete, showSong = false }) {
 
 /* ---------- Views ---------- */
 
+const formatLength = (seconds) => (seconds ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}` : '');
+
+function importPanel(onImported) {
+  const titleInput = h('input', { type: 'text', placeholder: 'Song title', 'aria-label': 'Song title' });
+  const artistInput = h('input', { type: 'text', placeholder: 'Artist', 'aria-label': 'Artist' });
+  const searchButton = h('button', { type: 'submit' }, 'Search');
+  const results = h('div', { class: 'list' });
+  const addButton = h('button', { type: 'button', hidden: true }, 'Add selected');
+  let candidates = [];
+  let selected = new Set();
+
+  function refreshAddButton() {
+    addButton.hidden = !candidates.length;
+    addButton.disabled = !selected.size;
+    addButton.textContent = selected.size ? `Add selected (${selected.size})` : 'Add selected';
+  }
+
+  function renderResults() {
+    if (!candidates.length) {
+      results.replaceChildren(h('p', { class: 'muted' }, 'No recordings found in MusicBrainz. Try another title or artist.'));
+      refreshAddButton();
+      return;
+    }
+    results.replaceChildren(...candidates.map((candidate) => {
+      const checkbox = h('input', {
+        type: 'checkbox',
+        'aria-label': `Select ${candidate.title} (${candidate.album ?? 'no album'})`,
+        disabled: candidate.already_imported,
+        checked: candidate.already_imported || selected.has(candidate.mbid),
+        onchange: (event) => {
+          if (event.target.checked) selected.add(candidate.mbid);
+          else selected.delete(candidate.mbid);
+          refreshAddButton();
+        },
+      });
+      const details = [candidate.album, candidate.year, formatLength(candidate.length_seconds)].filter(Boolean).join(' · ');
+      return h('label', { class: `card candidate${candidate.already_imported ? ' imported' : ''}` },
+        checkbox,
+        h('div', { class: 'candidate-info' },
+          h('strong', {}, `${candidate.title} - ${candidate.artist}`),
+          h('div', { class: 'muted' }, details),
+          h('div', { class: 'tags' },
+            candidate.tags.map((tag) => h('span', { class: 'tag' }, tag)),
+            candidate.already_imported ? h('span', { class: 'tag done' }, 'Already added') : '')));
+    }));
+    refreshAddButton();
+  }
+
+  const form = h('form', {
+    class: 'row',
+    onsubmit: async (event) => {
+      event.preventDefault();
+      if (!titleInput.value.trim() && !artistInput.value.trim()) return notify('Write a title, an artist or both', true);
+      searchButton.disabled = true;
+      results.replaceChildren(h('p', { class: 'muted' }, 'Searching MusicBrainz...'));
+      try {
+        const params = new URLSearchParams({ title: titleInput.value, artist: artistInput.value });
+        candidates = await api(`/songs/musicbrainz?${params}`);
+        selected = new Set();
+        renderResults();
+      } catch (error) {
+        results.replaceChildren();
+        notify(error.message, true);
+      } finally {
+        searchButton.disabled = false;
+      }
+    },
+  }, titleInput, artistInput, searchButton);
+
+  addButton.addEventListener('click', async () => {
+    addButton.disabled = true;
+    addButton.textContent = `Adding ${selected.size}...`;
+    try {
+      const result = await api('/songs/import', { method: 'POST', body: JSON.stringify({ mbids: [...selected] }) });
+      notify(`${result.created.length} song${result.created.length === 1 ? '' : 's'} added from MusicBrainz`);
+      for (const candidate of candidates) {
+        if (selected.has(candidate.mbid)) candidate.already_imported = true;
+      }
+      selected = new Set();
+      renderResults();
+      await onImported(result.created);
+    } catch (error) {
+      notify(error.message, true);
+      refreshAddButton();
+    }
+  });
+
+  return h('div', {},
+    h('p', { class: 'muted' }, 'Search first, then tick only the versions you want (studio, live, compilation...).'),
+    form, results, h('div', { class: 'actions' }, addButton));
+}
+
 async function viewSearch() {
   const input = h('input', { type: 'search', placeholder: 'Search by title or artist...', 'aria-label': 'Search songs' });
   const list = h('div', { class: 'list' });
@@ -188,28 +271,14 @@ async function viewSearch() {
     timer = setTimeout(() => load().catch((error) => notify(error.message, true)), 250);
   });
 
-  const titleInput = h('input', { type: 'text', placeholder: 'Song title', 'aria-label': 'Song title' });
-  const artistInput = h('input', { type: 'text', placeholder: 'Artist', 'aria-label': 'Artist' });
-  const importForm = h('form', {
-    class: 'row',
-    onsubmit: async (event) => {
-      event.preventDefault();
-      const query = musicBrainzQuery(titleInput.value, artistInput.value);
-      if (!query) return notify('Write a title, an artist or both', true);
-      try {
-        const result = await api(`/songs/import?query=${encodeURIComponent(query)}`, { method: 'POST' });
-        notify(`MusicBrainz: ${result.found} found, ${result.created} new`);
-        input.value = titleInput.value || artistInput.value;
-        await load();
-      } catch (error) {
-        notify(error.message, true);
-      }
-    },
-  }, titleInput, artistInput, h('button', { type: 'submit' }, 'Import'));
+  const onImported = async (created) => {
+    if (created.length) input.value = created[0].title;
+    await load();
+  };
 
   app.replaceChildren(
     h('h1', {}, 'Search songs'), input, list,
-    h('h2', {}, 'Import from MusicBrainz'), importForm);
+    h('h2', {}, 'Import from MusicBrainz'), importPanel(onImported));
   await load();
 }
 
