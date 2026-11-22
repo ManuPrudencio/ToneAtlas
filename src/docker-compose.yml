@@ -1,0 +1,64 @@
+# ToneAtlas: 2 databases + 3 services (Python and Node.js).
+# Start everything from this folder with:  docker compose up --build
+# Then open http://localhost:8080
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: toneatlas
+      POSTGRES_PASSWORD: toneatlas
+      POSTGRES_DB: toneatlas
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U toneatlas -d toneatlas"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  mongo:
+    image: mongo:7
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  catalog:
+    build: ./catalog-service
+    environment:
+      DATABASE_URL: postgresql+psycopg2://toneatlas:toneatlas@postgres:5432/toneatlas
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "8000:8000"   # API docs: http://localhost:8000/docs
+
+  presets:
+    build: ./presets-service
+    environment:
+      MONGO_URL: mongodb://mongo:27017
+      MONGO_DB: toneatlas
+    depends_on:
+      mongo:
+        condition: service_healthy
+    ports:
+      - "3000:3000"
+
+  gateway:
+    build: ./gateway
+    environment:
+      CATALOG_URL: http://catalog:8000
+      PRESETS_URL: http://presets:3000
+    depends_on:
+      - catalog
+      - presets
+    ports:
+      - "8080:8080"   # Web app and API entry point: http://localhost:8080
+
+volumes:
+  postgres-data:
+  mongo-data:
