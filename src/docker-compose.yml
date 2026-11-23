@@ -1,4 +1,4 @@
-# ToneAtlas: 2 databases + 3 services (Python and Node.js).
+# ToneAtlas: 2 databases + 4 services (Python and Node.js) + a local LLM (Ollama).
 # Start everything from this folder with:  docker compose up --build
 # Then open http://localhost:8080
 
@@ -48,17 +48,53 @@ services:
     ports:
       - "3000:3000"
 
+  ollama:
+    image: ollama/ollama
+    volumes:
+      - ollama-data:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  # Downloads the language model the first time (1-2 GB) and then exits.
+  ollama-pull:
+    image: ollama/ollama
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    entrypoint: ["ollama", "pull", "${LLM_MODEL:-qwen2.5:3b}"]
+    depends_on:
+      ollama:
+        condition: service_healthy
+    restart: "no"
+
+  assistant:
+    build: ./assistant-service
+    environment:
+      OLLAMA_URL: http://ollama:11434
+      LLM_MODEL: ${LLM_MODEL:-qwen2.5:3b}
+      PRESETS_URL: http://presets:3000
+    depends_on:
+      - ollama
+      - presets
+    ports:
+      - "8001:8000"   # API docs: http://localhost:8001/docs
+
   gateway:
     build: ./gateway
     environment:
       CATALOG_URL: http://catalog:8000
       PRESETS_URL: http://presets:3000
+      ASSISTANT_URL: http://assistant:8000
     depends_on:
       - catalog
       - presets
+      - assistant
     ports:
       - "8080:8080"   # Web app and API entry point: http://localhost:8080
 
 volumes:
   postgres-data:
   mongo-data:
+  ollama-data:

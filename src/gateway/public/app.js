@@ -324,7 +324,7 @@ async function viewSong(id) {
     const pedal = pedals.find((item) => item.id === pedalId);
     if (!pedal) return;
     const knobs = knobPanel(pedal, values);
-    const block = { id: pedal.id, knobs };
+    const block = { id: pedal.id, pedal, knobs };
     block.el = h('div', { class: 'gear' },
       h('div', { class: 'gear-head' },
         h('strong', {}, gearName(pedal)),
@@ -368,6 +368,55 @@ async function viewSong(id) {
     rating.value = '';
     formTitle.textContent = 'New preset';
     cancelButton.hidden = true;
+    aiNote.hidden = true;
+  }
+
+  const styleInput = h('input', {
+    type: 'text',
+    maxlength: 200,
+    placeholder: 'Part or sound (optional): solo, clean intro, riff...',
+    'aria-label': 'Part of the song or sound wanted',
+  });
+  const aiNote = h('div', { class: 'ai-note', hidden: true });
+  const suggestButton = h('button', { type: 'button', class: 'secondary', onclick: () => suggestSettings() }, '✨ Suggest settings');
+
+  async function suggestSettings() {
+    const amp = amps.find((item) => item.id === ampSelect.value);
+    const gearInfo = (item) => ({ id: item.id, name: gearName(item), type: item.type, controls: item.controls });
+    suggestButton.disabled = true;
+    suggestButton.textContent = 'Thinking... (it can take a minute)';
+    try {
+      const result = await api('/assistant/suggest', {
+        method: 'POST',
+        body: JSON.stringify({
+          song: { id: song.id, title: song.title, artist: song.artist, album: song.album, year: song.year },
+          pedals: pedalBlocks.map((block) => gearInfo(block.pedal)),
+          amp: gearInfo(amp),
+          style: styleInput.value,
+        }),
+      });
+      drawAmp(result.amp.settings);
+      result.pedals.forEach((suggestion, index) => {
+        const block = pedalBlocks[index];
+        if (!block || block.id !== suggestion.id) return;
+        const next = knobPanel(block.pedal, suggestion.settings);
+        block.knobs.replaceWith(next);
+        block.knobs = next;
+      });
+      aiNote.replaceChildren(
+        h('strong', {}, `✨ AI suggestion (${result.model}): not verified, adjust it to your ear.`),
+        h('p', {}, result.explanation),
+        h('div', { class: 'muted' }, result.sources.length
+          ? `Based on: ${result.sources.join(' · ')}`
+          : 'No reference notes or saved presets for this song: general knowledge only.'));
+      aiNote.hidden = false;
+      notify('Suggestion applied: review the knobs and save it if you like it');
+    } catch (error) {
+      notify(error.message, true);
+    } finally {
+      suggestButton.disabled = false;
+      suggestButton.textContent = '✨ Suggest settings';
+    }
   }
 
   const form = h('form', {
@@ -402,6 +451,8 @@ async function viewSong(id) {
   addPedalRow,
   h('h3', { class: 'gear-title' }, 'Amp'),
   ampBlock,
+  h('div', { class: 'ai-row' }, styleInput, suggestButton),
+  aiNote,
   notes,
   rating,
   h('div', { class: 'actions' }, h('button', { type: 'submit' }, 'Save preset'), cancelButton));
