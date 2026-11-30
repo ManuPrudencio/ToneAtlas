@@ -6,15 +6,16 @@ const __filename = fileURLToPath(import.meta.url);
 const PORT = Number(process.env.PORT ?? 8080);
 const CATALOG_URL = process.env.CATALOG_URL ?? 'http://localhost:8000';
 const PRESETS_URL = process.env.PRESETS_URL ?? 'http://localhost:3000';
+const ASSISTANT_URL = process.env.ASSISTANT_URL ?? 'http://localhost:8001';
 
 const app = express();
 
-const proxy = (target, pathFilter) =>
+const proxy = (target, pathFilter, pathRewrite = { '^/api': '' }) =>
   createProxyMiddleware({
     target,
     pathFilter,
     changeOrigin: true,
-    pathRewrite: { '^/api': '' },
+    pathRewrite,
     on: {
       error: (error, req, res) => {
         res.writeHead(502, { 'Content-Type': 'application/json' });
@@ -41,6 +42,7 @@ app.delete('/api/songs/:id', async (req, res) => {
 
 app.use(proxy(CATALOG_URL, '/api/songs'));
 app.use(proxy(PRESETS_URL, ['/api/amps', '/api/presets']));
+app.use(proxy(ASSISTANT_URL, '/api/assistant', { '^/api/assistant': '' }));
 
 const check = async (url) => {
   try {
@@ -52,9 +54,9 @@ const check = async (url) => {
 };
 
 app.get('/api/health', async (req, res) => {
-  const [catalog, presets] = await Promise.all([check(CATALOG_URL), check(PRESETS_URL)]);
+  const [catalog, presets, assistant] = await Promise.all([check(CATALOG_URL), check(PRESETS_URL), check(ASSISTANT_URL)]);
   const allOk = catalog === 'ok' && presets === 'ok';
-  res.status(allOk ? 200 : 503).json({ gateway: 'ok', catalog, presets });
+  res.status(allOk ? 200 : 503).json({ gateway: 'ok', catalog, presets, assistant });
 });
 
 const post = async (url) => {

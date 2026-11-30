@@ -53,3 +53,7 @@ button.icon { padding: .3rem .6rem; }
 .tag { font-size: .75rem; padding: .1rem .45rem; border-radius: 999px; border: 1px solid #33456e; color: var(--muted); }
 .tag.done { border-color: var(--accent); color: var(--accent); }
 button:disabled { opacity: .5; cursor: default; }
+.ai-row { display: flex; gap: .5rem; flex-wrap: wrap; }
+.ai-row input { flex: 1; min-width: 200px; }
+.ai-note { border: 1px solid var(--accent); border-radius: 8px; padding: .8rem; display: grid; gap: .4rem; background: rgba(15, 163, 177, .08); }
+.ai-note p { margin: 0; }
