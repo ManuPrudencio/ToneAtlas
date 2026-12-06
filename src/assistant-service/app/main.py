@@ -58,6 +58,7 @@ class SuggestResponse(BaseModel):
     amp: GearSuggestion
     explanation: str
     sources: list[str]
+    warnings: list[str] = []
     model: str
     verified: bool = False
 
@@ -88,7 +89,8 @@ def suggest(request: SuggestRequest):
     chain = [*request.pedals, request.amp]
     tone_notes = find_tone_notes(request.song, request.style)
     examples = find_examples(request.song)
-    messages = build_messages(request, chain, tone_notes, examples)
+    warnings = chain_warnings(request.pedals, tone_notes)
+    messages = build_messages(request, chain, tone_notes, examples, warnings)
     answer = ask_model(messages, response_schema(chain))
 
     suggestions = [
@@ -103,6 +105,7 @@ def suggest(request: SuggestRequest):
         amp=suggestions[-1],
         explanation=explanation,
         sources=sources,
+        warnings=warnings,
         model=LLM_MODEL,
     )
 
@@ -126,16 +129,16 @@ def find_tone_notes(song: SongInfo, style: str) -> list[dict]:
         artist_match = any(contains_phrase(artist, name) for name in entry.get("artists", []))
         matched_song = next((name for name in entry.get("songs", []) if contains_phrase(title, name)), None)
         if artist_match and matched_song:
-            song_notes.append({"label": f"{entry['artists'][0]} - {matched_song}", "notes": entry["notes"]})
+            song_notes.append({"label": f"{entry['artists'][0]} - {matched_song}", "notes": entry["notes"], "uses": entry.get("uses", [])})
         elif artist_match and not entry.get("songs"):
-            artist_notes.append({"label": f"{entry['artists'][0]} (general)", "notes": entry["notes"]})
+            artist_notes.append({"label": f"{entry['artists'][0]} (general)", "notes": entry["notes"], "uses": entry.get("uses", [])})
         elif any(contains_phrase(hint, genre) for genre in entry.get("genres", [])):
-            genre_notes.append({"label": f"{entry['genres'][0]} (genre)", "notes": entry["notes"]})
+            genre_notes.append({"label": f"{entry['genres'][0]} (genre)", "notes": entry["notes"], "uses": entry.get("uses", [])})
     if not song_notes and not artist_notes and artist:
         # Unknown song of a known artist: use any entry of that artist as a general hint.
         for entry in KNOWLEDGE["tones"]:
             if any(contains_phrase(artist, name) for name in entry.get("artists", [])):
-                artist_notes.append({"label": f"{entry['artists'][0]} (general)", "notes": entry["notes"]})
+                artist_notes.append({"label": f"{entry['artists'][0]} (general)", "notes": entry["notes"], "uses": []})
                 break
     return (song_notes + artist_notes + genre_notes)[:MAX_TONE_NOTES]
 
@@ -168,20 +171,52 @@ def describe_example(preset: dict) -> str:
     return f"- {preset.get('song_title')} by {preset.get('song_artist') or 'unknown'}: {gear}"
 
 
+# ---------- Rule-based checks (deterministic, not done by the model) ----------
+
+CHAIN_ORDER = ["wah", "drive", "fuzz", "modulation", "delay"]
+CATEGORY_LABEL = {"wah": "wah", "drive": "overdrive/distortion", "fuzz": "fuzz", "modulation": "modulation (chorus, phaser)", "delay": "delay"}
+def gear_category(gear: Gear) -> str:
+    return KNOWLEDGE["gear"].get(gear.name, {}).get("category", gear.type)
+
+
+def chain_warnings(pedals: list[Gear], tone_notes: list[dict]) -> list[str]:
+    warnings = []
+    for first, second in zip(pedals, pedals[1:]):
+        a, b = gear_category(first), gear_category(second)
+        if a in CHAIN_ORDER and b in CHAIN_ORDER and CHAIN_ORDER.index(a) > CHAIN_ORDER.index(b) and {a, b} != {"drive", "fuzz"}:
+            warnings.append(
+                f"Pedal order: {first.name} ({CATEGORY_LABEL[a]}) is before {second.name} ({CATEGORY_LABEL[b]}). "
+                f"Usually {CATEGORY_LABEL[b]} goes first."
+            )
+    present = {gear_category(pedal) for pedal in pedals}
+    needed = []
+    for note in tone_notes:
+        needed += [category for category in note.get("uses", []) if category not in needed]
+    for category in needed:
+        satisfied = category in present or (category == "drive" and "fuzz" in present)
+        if not satisfied:
+            warnings.append(f"The reference tone uses a {CATEGORY_LABEL[category]} pedal and your chain has none.")
+    return warnings
+
+
 # ---------- Generation ----------
 
 SYSTEM_PROMPT = """You are an experienced guitar tech helping a guitarist get close to a recorded tone.
 You suggest STARTING settings for every knob of the guitarist's own signal chain (guitar -> pedals in order -> amp).
 Rules:
 - Every knob goes from 0 to 10 (0 = fully counterclockwise, 5 = noon, 10 = maximum). Use steps of 0.5.
+- These numbers are knob positions, not units: never talk about ms, dB, Hz or percentages. Say "time at 6", not "6 ms".
 - Use the reference notes and saved presets when they are relevant; they are more reliable than your memory.
 - If a pedal does not fit the song, set it to a subtle or neutral setting and say so.
+- The reference notes override your habits. For example, if they say the mids are not scooped, do not scoop them.
 - If you are not sure about the song, base the settings on the artist's style or the genre and say that it is a guess.
+- The explanation says WHY these settings fit this song (the sound you are aiming for). Do not just define what each knob does.
+- If there are warnings about the chain, take them into account and mention the most important one briefly.
 - The explanation is short: at most 3 sentences, in English, practical, without markdown.
 Answer only with the JSON object requested."""
 
 
-def build_messages(request: SuggestRequest, chain: list[Gear], tone_notes: list[dict], examples: list[dict]) -> list[dict]:
+def build_messages(request: SuggestRequest, chain: list[Gear], tone_notes: list[dict], examples: list[dict], warnings: list[str]) -> list[dict]:
     song = request.song
     lines = [f'Song: "{song.title}" by {song.artist or "unknown artist"}'
              + (f" ({song.album}, {song.year})" if song.album and song.year else "")]
@@ -200,6 +235,10 @@ def build_messages(request: SuggestRequest, chain: list[Gear], tone_notes: list[
         lines.append("")
         lines.append("Reference notes about this tone:")
         lines.extend(f"- {note['notes']}" for note in tone_notes)
+    if warnings:
+        lines.append("")
+        lines.append("Warnings about the guitarist's chain:")
+        lines.extend(f"- {warning}" for warning in warnings)
     if examples:
         lines.append("")
         lines.append("Presets other users saved (real examples):")

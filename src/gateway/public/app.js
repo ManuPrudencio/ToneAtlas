@@ -406,6 +406,7 @@ async function viewSong(id) {
       aiNote.replaceChildren(
         h('strong', {}, `✨ AI suggestion (${result.model}): not verified, adjust it to your ear.`),
         h('p', {}, result.explanation),
+        result.warnings.length ? h('ul', { class: 'ai-warnings' }, result.warnings.map((warning) => h('li', {}, `⚠ ${warning}`))) : '',
         h('div', { class: 'muted' }, result.sources.length
           ? `Based on: ${result.sources.join(' · ')}`
           : 'No reference notes or saved presets for this song: general knowledge only.'));

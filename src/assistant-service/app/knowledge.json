@@ -8,7 +8,8 @@
         "bass": "low frequencies",
         "middle": "mid frequencies; lower it for a scooped metal sound, raise it to cut through a band",
         "treble": "high frequencies / brightness"
-      }
+      },
+      "category": "amp"
     },
     "Marshall JCM800 2203": {
       "description": "Classic British valve head with a bright, aggressive mid-heavy crunch. It needs a lot of preamp to really distort.",
@@ -19,7 +20,8 @@
         "middle": "mids; the Marshall character, usually 5-8",
         "treble": "brightness; Marshalls are bright, often 5-7",
         "presence": "upper treble bite from the power amp"
-      }
+      },
+      "category": "amp"
     },
     "Fender Twin Reverb": {
       "description": "Very clean American valve amp with lots of headroom and sparkling highs. It barely distorts.",
@@ -29,7 +31,8 @@
         "middle": "mids; often low-ish on Fenders for a scooped clean",
         "bass": "low end",
         "reverb": "spring reverb amount; 2-4 is subtle, above 6 is surf-style"
-      }
+      },
+      "category": "amp"
     },
     "Vox AC30": {
       "description": "British valve combo with chimey highs that breaks up into a jangly crunch.",
@@ -38,7 +41,8 @@
         "treble": "brightness",
         "bass": "low end",
         "cut": "cuts high frequencies: higher cut = darker, smoother sound"
-      }
+      },
+      "category": "amp"
     },
     "Boss DS-2 Turbo Distortion": {
       "description": "Distortion pedal, a John Frusciante favourite. Mode I is classic distortion, mode II (turbo) adds a mid boost.",
@@ -46,7 +50,8 @@
         "level": "output volume of the pedal",
         "tone": "brightness of the distortion",
         "dist": "amount of distortion"
-      }
+      },
+      "category": "drive"
     },
     "Electro-Harmonix Big Muff Pi": {
       "description": "Fuzz with huge sustain and scooped mids; central to David Gilmour's lead sound.",
@@ -54,7 +59,8 @@
         "volume": "output volume of the pedal",
         "tone": "low = dark and thick, high = bright and cutting",
         "sustain": "amount of fuzz and sustain"
-      }
+      },
+      "category": "fuzz"
     },
     "Ibanez TS9 Tube Screamer": {
       "description": "Mid-hump overdrive. Often used as a boost: low overdrive and high level into an already crunchy amp.",
@@ -62,14 +68,16 @@
         "overdrive": "amount of drive",
         "tone": "brightness",
         "level": "output volume; high level pushes the amp harder"
-      }
+      },
+      "category": "drive"
     },
     "Boss CE-2 Chorus": {
       "description": "Analog chorus that thickens clean tones.",
       "controls": {
         "rate": "speed of the modulation",
         "depth": "intensity of the modulation"
-      }
+      },
+      "category": "modulation"
     },
     "Boss DD-3 Digital Delay": {
       "description": "Digital delay with clean repeats.",
@@ -77,13 +85,15 @@
         "level": "volume of the repeats",
         "feedback": "number of repeats: low = one echo, high = many",
         "time": "delay time: low = short slapback, high = long echoes"
-      }
+      },
+      "category": "delay"
     },
     "MXR Phase 90": {
       "description": "Phaser with a single knob, from subtle swirl to fast whoosh.",
       "controls": {
         "speed": "speed of the phasing"
-      }
+      },
+      "category": "modulation"
     },
     "Boss CE-1 Chorus Ensemble": {
       "description": "Vintage chorus/vibrato used by John Frusciante on clean parts.",
@@ -92,77 +102,172 @@
         "intensity": "chorus intensity",
         "depth": "vibrato depth (vibrato mode)",
         "rate": "vibrato speed (vibrato mode)"
-      }
+      },
+      "category": "modulation"
     },
     "Ibanez WH10 Wah": {
       "description": "Wah pedal used by John Frusciante.",
       "controls": {
         "depth": "intensity of the wah effect",
         "position": "position of the treadle: 0 = heel down (dark), 10 = toe down (bright); a fixed middle position is a 'cocked wah'"
-      }
+      },
+      "category": "wah"
     }
   },
   "tones": [
     {
-      "artists": ["pink floyd", "david gilmour"],
-      "songs": ["comfortably numb", "time", "money", "shine on you crazy diamond", "another brick in the wall"],
+      "artists": [
+        "pink floyd",
+        "david gilmour"
+      ],
+      "songs": [
+        "comfortably numb",
+        "time",
+        "money",
+        "shine on you crazy diamond",
+        "another brick in the wall"
+      ],
+      "uses": [
+        "fuzz",
+        "delay"
+      ],
       "notes": "David Gilmour's lead tone is usually described as a fuzz with high sustain (Big Muff style) into a loud, clean valve amp, plus a delay with several repeats. The amp itself has little gain; the sustain comes from the fuzz. Mids are not scooped so the solos sing."
     },
     {
-      "artists": ["pink floyd", "david gilmour"],
-      "songs": ["wish you were here", "breathe", "us and them"],
+      "artists": [
+        "pink floyd",
+        "david gilmour"
+      ],
+      "songs": [
+        "wish you were here",
+        "breathe",
+        "us and them"
+      ],
+      "uses": [],
       "notes": "Gilmour's clean and rhythm parts: clean amp, little or no distortion, a touch of delay or modulation for space."
     },
     {
-      "artists": ["red hot chili peppers", "john frusciante"],
+      "artists": [
+        "red hot chili peppers",
+        "john frusciante"
+      ],
       "songs": [],
+      "uses": [],
       "notes": "John Frusciante usually plays a Marshall set near the edge of breakup for rhythm parts, a Boss DS-2 for heavier parts and some solos, a Boss CE-1 chorus on clean parts and a wah (often an Ibanez WH10) in funky parts. Many verses are clean or barely crunchy."
     },
     {
-      "artists": ["red hot chili peppers", "john frusciante"],
-      "songs": ["under the bridge", "scar tissue", "otherside", "californication"],
+      "artists": [
+        "red hot chili peppers",
+        "john frusciante"
+      ],
+      "songs": [
+        "under the bridge",
+        "scar tissue",
+        "otherside",
+        "californication"
+      ],
+      "uses": [],
       "notes": "Mostly clean, articulate tone with low gain; chorus adds width on clean arpeggios."
     },
     {
-      "artists": ["ac/dc", "acdc"],
-      "songs": ["back in black", "highway to hell", "thunderstruck", "you shook me all night long"],
+      "artists": [
+        "ac/dc",
+        "acdc"
+      ],
+      "songs": [
+        "back in black",
+        "highway to hell",
+        "thunderstruck",
+        "you shook me all night long"
+      ],
+      "uses": [],
       "notes": "AC/DC: Marshall valve crunch with less gain than people expect, strong mids, no pedals. Clarity and attack matter more than saturation."
     },
     {
-      "artists": ["deep purple"],
-      "songs": ["smoke on the water", "highway star"],
+      "artists": [
+        "deep purple"
+      ],
+      "songs": [
+        "smoke on the water",
+        "highway star"
+      ],
+      "uses": [],
       "notes": "Deep Purple: a loud Marshall crunch with moderate gain and pushed mids, very few pedals."
     },
     {
-      "artists": ["jimi hendrix"],
-      "songs": ["voodoo child", "purple haze", "foxy lady"],
+      "artists": [
+        "jimi hendrix"
+      ],
+      "songs": [
+        "voodoo child",
+        "purple haze",
+        "foxy lady"
+      ],
+      "uses": [
+        "fuzz",
+        "wah"
+      ],
       "notes": "Hendrix's heavy songs: fuzz plus wah into a loud Marshall."
     },
     {
-      "artists": ["jimi hendrix"],
-      "songs": ["little wing", "the wind cries mary"],
+      "artists": [
+        "jimi hendrix"
+      ],
+      "songs": [
+        "little wing",
+        "the wind cries mary"
+      ],
+      "uses": [
+        "modulation"
+      ],
       "notes": "Hendrix's clean songs: clean to slightly crunchy amp, warm tone, swirling modulation."
     },
     {
-      "artists": ["nirvana", "kurt cobain"],
-      "songs": ["smells like teen spirit", "come as you are", "lithium"],
+      "artists": [
+        "nirvana",
+        "kurt cobain"
+      ],
+      "songs": [
+        "smells like teen spirit",
+        "come as you are",
+        "lithium"
+      ],
+      "uses": [
+        "drive",
+        "modulation"
+      ],
       "notes": "Nirvana: Boss DS-1 style distortion for loud parts and a chorus for clean parts (Come as You Are uses chorus on the riff)."
     },
     {
-      "artists": ["metallica"],
-      "songs": ["enter sandman", "master of puppets", "one"],
+      "artists": [
+        "metallica"
+      ],
+      "songs": [
+        "enter sandman",
+        "master of puppets",
+        "one"
+      ],
+      "uses": [],
       "notes": "Metallica: high-gain tight distortion with scooped mids, tight bass and plenty of treble for palm mutes."
     },
     {
       "artists": [],
       "songs": [],
-      "genres": ["blues"],
+      "genres": [
+        "blues"
+      ],
+      "uses": [
+        "drive"
+      ],
       "notes": "Blues: amp on the edge of breakup, an overdrive like the Tube Screamer as a boost (low drive, high level), warm tone, a little reverb."
     },
     {
       "artists": [],
       "songs": [],
-      "genres": ["funk"],
+      "genres": [
+        "funk"
+      ],
+      "uses": [],
       "notes": "Funk: clean amp, bright, often with a wah or compression; low gain so muted strums stay percussive."
     }
   ]
