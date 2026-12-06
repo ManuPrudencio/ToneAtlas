@@ -1,9 +1,12 @@
+import bcrypt from 'bcryptjs';
 import express from 'express';
 import { MongoClient, ObjectId } from 'mongodb';
 
 const PORT = Number(process.env.PORT ?? 3000);
 const MONGO_URL = process.env.MONGO_URL ?? 'mongodb://localhost:27017';
 const DB_NAME = process.env.MONGO_DB ?? 'toneatlas';
+const INTERNAL_TOKEN = process.env.INTERNAL_TOKEN ?? 'dev-internal-token';
+const USERNAME_PATTERN = /^[A-Za-z0-9_.-]{3,30}$/;
 const MAX_PEDALS = 8;
 
 const SAMPLE_GEAR = [
@@ -26,6 +29,8 @@ await client.connect();
 const db = client.db(DB_NAME);
 const gear = db.collection('amps');
 const presets = db.collection('presets');
+const users = db.collection('users');
+await users.createIndex({ username_key: 1 }, { unique: true });
 
 const serialize = ({ _id, ...rest }) => ({ id: _id.toString(), ...rest });
 const isValidId = (value) => typeof value === 'string' && value.length === 24 && ObjectId.isValid(value);
@@ -92,6 +97,50 @@ async function buildPreset(body) {
 const app = express();
 app.use(express.json());
 
+// Only the gateway knows INTERNAL_TOKEN, so only the gateway can say who the logged-in user is.
+app.use((req, res, next) => {
+  req.fromGateway = req.get('x-internal-token') === INTERNAL_TOKEN;
+  const userId = req.get('x-user-id');
+  req.user = req.fromGateway && userId ? { id: userId, username: req.get('x-username') ?? '' } : null;
+  next();
+});
+
+const requireGateway = (req, res, next) =>
+  (req.fromGateway ? next() : res.status(403).json({ error: 'Only the gateway can call this endpoint' }));
+const requireUser = (req, res, next) => (req.user ? next() : res.status(401).json({ error: 'Log in first' }));
+const canEdit = (preset, user) => !preset.user_id || preset.user_id === user.id;
+
+app.post('/auth/register', requireGateway, async (req, res) => {
+  const { username, password } = req.body ?? {};
+  if (typeof username !== 'string' || !USERNAME_PATTERN.test(username)) {
+    return res.status(400).json({ error: 'username must have 3-30 characters: letters, numbers, dot, dash or underscore' });
+  }
+  if (typeof password !== 'string' || password.length < 6 || password.length > 100) {
+    return res.status(400).json({ error: 'password must have between 6 and 100 characters' });
+  }
+  const doc = {
+    username,
+    username_key: username.toLowerCase(),
+    password_hash: await bcrypt.hash(password, 10),
+    created_at: new Date().toISOString(),
+  };
+  try {
+    const { insertedId } = await users.insertOne(doc);
+    res.status(201).json({ id: insertedId.toString(), username });
+  } catch (error) {
+    if (error?.code === 11000) return res.status(409).json({ error: 'That username is already taken' });
+    throw error;
+  }
+});
+
+app.post('/auth/login', requireGateway, async (req, res) => {
+  const { username, password } = req.body ?? {};
+  const user = typeof username === 'string' ? await users.findOne({ username_key: username.toLowerCase() }) : null;
+  const valid = user && typeof password === 'string' && (await bcrypt.compare(password, user.password_hash));
+  if (!valid) return res.status(401).json({ error: 'Wrong username or password' });
+  res.json({ id: user._id.toString(), username: user.username });
+});
+
 app.get('/health', (req, res) => {
   res.json({ status: 'ok', service: 'presets' });
 });
@@ -122,11 +171,15 @@ app.get('/presets', async (req, res) => {
     if (!Number.isInteger(songId)) return res.status(400).json({ error: 'song_id must be an integer' });
     filter.song_id = songId;
   }
+  if (req.query.mine === 'true') {
+    if (!req.user) return res.status(401).json({ error: 'Log in first' });
+    filter.user_id = req.user.id;
+  }
   const list = await presets.find(filter).sort({ created_at: -1 }).toArray();
   res.json(list.map(serialize));
 });
 
-app.delete('/presets', async (req, res) => {
+app.delete('/presets', requireGateway, async (req, res) => {
   const songId = Number(req.query.song_id);
   if (req.query.song_id === undefined || !Number.isInteger(songId)) {
     return res.status(400).json({ error: 'song_id is required to delete presets in bulk' });
@@ -142,19 +195,23 @@ app.get('/presets/:id', async (req, res) => {
   res.json(serialize(preset));
 });
 
-app.post('/presets', async (req, res) => {
+app.post('/presets', requireUser, async (req, res) => {
   const { error, preset } = await buildPreset(req.body);
   if (error) return res.status(400).json({ error });
-  const doc = { ...preset, created_at: new Date().toISOString() };
+  const doc = { ...preset, user_id: req.user.id, username: req.user.username, created_at: new Date().toISOString() };
   const { insertedId } = await presets.insertOne(doc);
   res.status(201).json(serialize({ _id: insertedId, ...doc }));
 });
 
-app.put('/presets/:id', async (req, res) => {
+app.put('/presets/:id', requireUser, async (req, res) => {
   if (!isValidId(req.params.id)) return res.status(404).json({ error: 'Preset not found' });
+  const id = new ObjectId(req.params.id);
+  const existing = await presets.findOne({ _id: id });
+  if (!existing) return res.status(404).json({ error: 'Preset not found' });
+  if (!canEdit(existing, req.user)) return res.status(403).json({ error: 'You can only edit your own presets' });
   const { error, preset } = await buildPreset(req.body);
   if (error) return res.status(400).json({ error });
-  const id = new ObjectId(req.params.id);
+  if (!existing.user_id) Object.assign(preset, { user_id: req.user.id, username: req.user.username });
   const { matchedCount } = await presets.updateOne(
     { _id: id },
     { $set: preset, $unset: { amp_id: '', amp_name: '', settings: '' } },
@@ -163,8 +220,11 @@ app.put('/presets/:id', async (req, res) => {
   res.json(serialize(await presets.findOne({ _id: id })));
 });
 
-app.delete('/presets/:id', async (req, res) => {
+app.delete('/presets/:id', requireUser, async (req, res) => {
   if (!isValidId(req.params.id)) return res.status(404).json({ error: 'Preset not found' });
+  const existing = await presets.findOne({ _id: new ObjectId(req.params.id) });
+  if (!existing) return res.status(404).json({ error: 'Preset not found' });
+  if (!canEdit(existing, req.user)) return res.status(403).json({ error: 'You can only delete your own presets' });
   const { deletedCount } = await presets.deleteOne({ _id: new ObjectId(req.params.id) });
   if (!deletedCount) return res.status(404).json({ error: 'Preset not found' });
   res.status(204).end();
