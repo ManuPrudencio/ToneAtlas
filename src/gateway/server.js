@@ -1,7 +1,9 @@
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { createProxyMiddleware } from 'http-proxy-middleware';
 import jwt from 'jsonwebtoken';
+import swaggerUi from 'swagger-ui-express';
 
 const PORT = Number(process.env.PORT ?? 8080);
 const CATALOG_URL = process.env.CATALOG_URL ?? 'http://localhost:8000';
@@ -147,6 +149,22 @@ app.post('/api/seed', async (req, res) => {
     res.status(502).json({ error: error.message });
   }
 });
+
+/* ---------- API documentation (OpenAPI + Swagger UI) ---------- */
+
+const openapi = JSON.parse(readFileSync(new URL('./openapi.json', import.meta.url), 'utf8'));
+app.get('/openapi.json', (req, res) => res.json(openapi));
+// After a successful login or register in /docs, the token is applied automatically (no copy and paste).
+const swaggerOptions = {
+  persistAuthorization: true,
+  responseInterceptor: (response) => {
+    if (/\/api\/auth\/(login|register)$/.test(response.url) && response.obj?.token) {
+      window.ui.preauthorizeApiKey('bearerAuth', response.obj.token);
+    }
+    return response;
+  },
+};
+app.use('/docs', swaggerUi.serve, swaggerUi.setup(openapi, { customSiteTitle: 'ToneAtlas API', swaggerOptions }));
 
 const publicDir = fileURLToPath(new URL('./public', import.meta.url));
 app.use(express.static(publicDir));
