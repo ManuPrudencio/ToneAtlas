@@ -14,9 +14,41 @@ function h(tag, attrs = {}, ...children) {
   return el;
 }
 
+/* ---------- Session (JWT) ---------- */
+
+const TOKEN_KEY = 'toneatlas-token';
+const USER_KEY = 'toneatlas-user';
+const session = { token: null, user: null };
+try {
+  session.token = localStorage.getItem(TOKEN_KEY);
+  session.user = JSON.parse(localStorage.getItem(USER_KEY) ?? 'null');
+} catch {
+  // Storage not available (private mode...): the user simply stays logged out.
+}
+
+function saveSession(token, user) {
+  session.token = token;
+  session.user = user;
+  try {
+    if (token) {
+      localStorage.setItem(TOKEN_KEY, token);
+      localStorage.setItem(USER_KEY, JSON.stringify(user));
+    } else {
+      localStorage.removeItem(TOKEN_KEY);
+      localStorage.removeItem(USER_KEY);
+    }
+  } catch {
+    // Ignore storage errors: the session still works until the page is reloaded.
+  }
+  renderAuth();
+}
+
 async function api(path, options = {}) {
-  const response = await fetch(`/api${path}`, { headers: { 'Content-Type': 'application/json' }, ...options });
+  const headers = { 'Content-Type': 'application/json' };
+  if (session.token) headers.Authorization = `Bearer ${session.token}`;
+  const response = await fetch(`/api${path}`, { ...options, headers });
   const data = response.status === 204 ? null : await response.json().catch(() => null);
+  if (response.status === 401 && session.token) saveSession(null, null);
   if (!response.ok) {
     const detail = data?.detail ?? data?.error ?? `Error ${response.status}`;
     throw new Error(typeof detail === 'string' ? detail : JSON.stringify(detail));
@@ -31,6 +63,32 @@ function notify(text, isError = false) {
   clearTimeout(notify.timer);
   notify.timer = setTimeout(() => { message.hidden = true; }, 4000);
 }
+
+const authBox = document.querySelector('#auth');
+const seedButton = document.querySelector('#seed');
+
+function renderAuth() {
+  seedButton.hidden = !session.user;
+  authBox.replaceChildren(...(session.user
+    ? [
+      h('span', { class: 'muted' }, `👤 ${session.user.username}`),
+      h('button', {
+        type: 'button',
+        class: 'secondary',
+        onclick: () => {
+          saveSession(null, null);
+          notify('Logged out');
+          route();
+        },
+      }, 'Log out'),
+    ]
+    : [h('a', { class: 'button', href: '#/login' }, 'Log in')]));
+}
+
+const loginPrompt = (text) => h('div', { class: 'login-prompt' },
+  h('span', {}, `🔒 Log in ${text}`),
+  h('a', { href: '#/login', class: 'button' }, 'Log in'));
+const canEdit = (preset) => Boolean(session.user) && (!preset.user_id || preset.user_id === session.user.id);
 
 const songInfo = (song) => [song.artist, song.album, song.year].filter(Boolean).join(' · ');
 const settingsSummary = (settings) => Object.entries(settings).map(([k, v]) => `${k} ${v}`).join(' · ');
@@ -115,7 +173,7 @@ function normalizePreset(preset) {
   };
 }
 
-function presetCard(rawPreset, { onEdit, onDelete, showSong = false }) {
+function presetCard(rawPreset, { onEdit, onDelete, showSong = false } = {}) {
   const preset = normalizePreset(rawPreset);
   const chain = [...preset.pedals, preset.amp];
   return h('div', { class: 'card' },
@@ -126,16 +184,17 @@ function presetCard(rawPreset, { onEdit, onDelete, showSong = false }) {
       h('div', {}, h('strong', {}, chain.map((item) => item.name).join(' → '))),
       chain.map((item) => h('div', { class: 'muted' }, `${item.name}: ${settingsSummary(item.settings) || 'no settings'}`)),
       preset.notes ? h('div', { class: 'muted' }, preset.notes) : '',
-      preset.rating ? h('div', {}, '★'.repeat(preset.rating)) : ''),
+      preset.rating ? h('div', {}, '★'.repeat(preset.rating)) : '',
+      h('div', { class: 'muted author' }, preset.username ? `by ${preset.username}` : 'by an anonymous user')),
     h('div', { class: 'actions' },
       onEdit ? h('button', { type: 'button', class: 'secondary', onclick: () => onEdit(preset) }, 'Edit') : '',
-      h('button', {
+      onDelete ? h('button', {
         type: 'button',
         class: 'danger',
         onclick: () => {
           if (confirm('Delete this preset?')) onDelete().catch((error) => notify(error.message, true));
         },
-      }, 'Delete')));
+      }, 'Delete') : ''));
 }
 
 /* ---------- Views ---------- */
@@ -249,12 +308,12 @@ async function viewSearch() {
           h('div', { class: 'muted' }, songInfo(song))),
         h('div', { class: 'actions' },
           h('a', { class: 'button', href: `#/song/${song.id}` }, 'Presets'),
-          h('button', {
+          session.user ? h('button', {
             type: 'button',
             class: 'danger',
             'aria-label': `Delete ${song.title}`,
             onclick: () => deleteSong(song).catch((error) => notify(error.message, true)),
-          }, 'Delete')))));
+          }, 'Delete') : ''))));
   }
 
   async function deleteSong(song) {
@@ -278,7 +337,8 @@ async function viewSearch() {
 
   app.replaceChildren(
     h('h1', {}, 'Search songs'), input, list,
-    h('h2', {}, 'Import from MusicBrainz'), importPanel(onImported));
+    h('h2', {}, 'Import from MusicBrainz'),
+    session.user ? importPanel(onImported) : loginPrompt('to import songs from MusicBrainz.'));
   await load();
 }
 
@@ -460,7 +520,7 @@ async function viewSong(id) {
 
   const list = h('div', { class: 'list' },
     presets.length
-      ? presets.map((preset) => presetCard(preset, {
+      ? presets.map((preset) => presetCard(preset, !canEdit(preset) ? {} : {
         onEdit: (normalized) => {
           editing = normalized;
           pedalBlocks = [];
@@ -490,11 +550,15 @@ async function viewSong(id) {
     h('p', { class: 'muted' }, songInfo(song)),
     h('h2', {}, 'Presets for this song'),
     list,
-    form);
+    session.user ? form : loginPrompt('to save your own presets and get AI suggestions.'));
 }
 
 async function viewPresets() {
-  const presets = await api('/presets');
+  if (!session.user) {
+    app.replaceChildren(h('h1', {}, 'My presets'), loginPrompt('to see your presets.'));
+    return;
+  }
+  const presets = await api('/presets?mine=true');
   app.replaceChildren(
     h('h1', {}, 'My presets'),
     h('div', { class: 'list' },
@@ -510,7 +574,50 @@ async function viewPresets() {
         : h('p', { class: 'muted' }, 'You have no presets yet. Search a song and save the first one.')));
 }
 
+async function viewLogin() {
+  let mode = 'login';
+  const username = h('input', { type: 'text', autocomplete: 'username', placeholder: 'Username', 'aria-label': 'Username', required: true });
+  const password = h('input', { type: 'password', placeholder: 'Password (at least 6 characters)', 'aria-label': 'Password', required: true });
+  const title = h('h1', {});
+  const submit = h('button', { type: 'submit' });
+  const toggle = h('button', { type: 'button', class: 'secondary', onclick: () => setMode(mode === 'login' ? 'register' : 'login') });
+
+  function setMode(next) {
+    mode = next;
+    title.textContent = mode === 'login' ? 'Log in' : 'Create an account';
+    submit.textContent = mode === 'login' ? 'Log in' : 'Sign up';
+    toggle.textContent = mode === 'login' ? 'No account? Sign up' : 'I already have an account';
+    password.setAttribute('autocomplete', mode === 'login' ? 'current-password' : 'new-password');
+  }
+
+  const form = h('form', {
+    class: 'panel auth-form',
+    onsubmit: async (event) => {
+      event.preventDefault();
+      submit.disabled = true;
+      try {
+        const result = await api(`/auth/${mode}`, {
+          method: 'POST',
+          body: JSON.stringify({ username: username.value.trim(), password: password.value }),
+        });
+        saveSession(result.token, result.user);
+        notify(mode === 'login' ? `Welcome back, ${result.user.username}` : `Account created. Welcome, ${result.user.username}`);
+        location.hash = '#/';
+      } catch (error) {
+        notify(error.message, true);
+      } finally {
+        submit.disabled = false;
+      }
+    },
+  }, username, password, h('div', { class: 'actions' }, submit, toggle));
+
+  setMode('login');
+  app.replaceChildren(title, form);
+  username.focus();
+}
+
 const routes = [
+  [/^#\/login$/, viewLogin],
   [/^#\/song\/(\d+)$/, viewSong],
   [/^#\/presets$/, viewPresets],
   [/^#\/?$/, viewSearch],
@@ -543,5 +650,6 @@ document.querySelector('#seed').addEventListener('click', async () => {
   }
 });
 
+renderAuth();
 window.addEventListener('hashchange', route);
 route();

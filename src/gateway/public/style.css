@@ -58,3 +58,7 @@ button:disabled { opacity: .5; cursor: default; }
 .ai-note { border: 1px solid var(--accent); border-radius: 8px; padding: .8rem; display: grid; gap: .4rem; background: rgba(15, 163, 177, .08); }
 .ai-note p { margin: 0; }
 .ai-warnings { margin: 0; padding-left: 1.1rem; color: #f5c26b; display: grid; gap: .2rem; }
+.auth { display: flex; align-items: center; gap: .6rem; }
+.auth-form { max-width: 420px; }
+.author { font-style: italic; }
+.login-prompt { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; background: var(--card); border: 1px dashed #33456e; border-radius: 8px; padding: .9rem 1rem; margin: 1rem 0; color: var(--muted); }

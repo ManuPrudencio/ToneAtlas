@@ -42,6 +42,7 @@ services:
     environment:
       MONGO_URL: mongodb://mongo:27017
       MONGO_DB: toneatlas
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:-dev-internal-token}
     depends_on:
       mongo:
         condition: service_healthy
@@ -87,6 +88,8 @@ services:
       CATALOG_URL: http://catalog:8000
       PRESETS_URL: http://presets:3000
       ASSISTANT_URL: http://assistant:8000
+      JWT_SECRET: ${JWT_SECRET:-dev-jwt-secret-change-me}
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:-dev-internal-token}
     depends_on:
       - catalog
       - presets
