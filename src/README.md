@@ -138,6 +138,17 @@ cd gateway && npm install && npm start
 
 (On Linux or macOS, activate the environment with `source .venv/bin/activate`.) The defaults already point to `localhost` on these ports.
 
+## 9. Cloud deployment strategy
+
+The project runs locally with Docker Compose. It is not deployed to the cloud, but it is ready for it because every service is a container configured through environment variables:
+
+1. **Images**: build them in CI (GitHub Actions) and push them to a registry (GitHub Container Registry or Docker Hub).
+2. **Managed databases**: PostgreSQL as a managed service (AWS RDS, Azure Database, Supabase) and MongoDB Atlas, with backups and high availability. Only `DATABASE_URL` and `MONGO_URL` change.
+3. **Services**: run the containers on a container platform (Google Cloud Run, AWS ECS/Fargate, Azure Container Apps, Railway or Kubernetes). **Only the gateway is public**, behind HTTPS; catalog, presets and assistant stay on a private network.
+4. **Secrets**: `JWT_SECRET` and `INTERNAL_TOKEN` come from the platform's secret manager, never from the repository.
+5. **AI**: Ollama on an instance with a GPU, or a managed LLM API. Only `ask_model` in the assistant would change.
+6. **Scaling**: the gateway and the services are stateless (JWT), so several replicas can run behind a load balancer. The `/health` endpoints work as liveness and readiness probes.
+
 ## Structure
 
 ```
